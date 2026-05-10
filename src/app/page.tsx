@@ -49,25 +49,35 @@ function StatCard({ label, value, sub, color, icon: Icon }: {
 export default function DashboardPage() {
   const { tokens, setTokens, alerts, solPrice } = useTerminalStore();
   const [isLoading, setIsLoading] = useState(true);
+  const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+
+  const loadTokens = async (showLoading = true) => {
+    if (showLoading) setIsLoading(true);
+    // Show mock data instantly while fetching real data
+    if (tokens.length === 0) {
+      setTokens(generateMockTokens(40));
+    }
+    try {
+      const res = await fetch('/api/tokens', { cache: 'no-store' });
+      if (!res.ok) throw new Error('API error');
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        setTokens(data);
+        setLastRefresh(new Date());
+      }
+    } catch {
+      // keep mock/existing data
+    }
+    if (showLoading) setIsLoading(false);
+  };
 
   useEffect(() => {
-    async function load() {
-      setIsLoading(true);
-      // Load mock data immediately for instant display
-      if (tokens.length === 0) {
-        setTokens(generateMockTokens(40));
-      }
-      try {
-        const res = await fetch('/api/tokens');
-        const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) setTokens(data);
-      } catch {
-        // keep mock data
-      }
-      setIsLoading(false);
-    }
-    load();
+    loadTokens(true);
+    // Auto-refresh every 60 seconds
+    const interval = setInterval(() => loadTokens(false), 60000);
+    return () => clearInterval(interval);
   }, []);
+
 
   const buySignals = tokens.filter((t) => t.aiScore.signal === 'STRONG_BUY' || t.aiScore.signal === 'BUY').slice(0, 5);
   const trending = tokens.slice(0, 8);

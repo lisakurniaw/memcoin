@@ -22,21 +22,32 @@ export default function ScreenerPage() {
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [lastRefresh, setLastRefresh] = useState(Date.now());
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadTokens = async (showLoading = true) => {
+    if (showLoading) setIsLoading(true);
+    else setRefreshing(true);
+    if (tokens.length === 0) setTokens(generateMockTokens(40));
+    try {
+      const res = await fetch('/api/tokens', { cache: 'no-store' });
+      if (!res.ok) throw new Error('API error');
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        setTokens(data);
+        setLastRefresh(Date.now());
+      }
+    } catch {
+      if (tokens.length === 0) setTokens(generateMockTokens(40));
+    }
+    if (showLoading) setIsLoading(false);
+    else setRefreshing(false);
+  };
 
   useEffect(() => {
-    async function load() {
-      setIsLoading(true);
-      try {
-        const res = await fetch('/api/tokens');
-        const data = await res.json();
-        setTokens(data);
-      } catch {
-        setTokens(generateMockTokens(40));
-      }
-      setIsLoading(false);
-      setLastRefresh(Date.now());
-    }
-    load();
+    loadTokens(tokens.length === 0);
+    // Auto-refresh every 60 seconds
+    const interval = setInterval(() => loadTokens(false), 60000);
+    return () => clearInterval(interval);
   }, []);
 
   const filtered = tokens.filter((t) => {
@@ -79,14 +90,14 @@ export default function ScreenerPage() {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs font-mono-terminal" style={{ color: 'var(--text-muted)' }}>
-            {new Date(lastRefresh).toLocaleTimeString()}
+            Last update: {new Date(lastRefresh).toLocaleTimeString()}
           </span>
           <button
-            onClick={() => { setTokens(generateMockTokens(40)); setLastRefresh(Date.now()); }}
+            onClick={() => loadTokens(false)}
             className="p-2 rounded-lg transition-colors"
-            style={{ background: 'rgba(0,212,255,0.06)', color: 'var(--neon-blue)', border: '1px solid rgba(0,212,255,0.2)' }}
+            style={{ background: 'rgba(0,212,255,0.06)', color: refreshing ? 'var(--text-muted)' : 'var(--neon-blue)', border: '1px solid rgba(0,212,255,0.2)' }}
           >
-            <RefreshCw size={14} />
+            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
